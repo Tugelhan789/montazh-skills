@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face{font-family:P;font-weight:300;src:url(a/fonts/poppins-latin-300-normal.woff2)}
+@font-face{font-family:P;font-weight:400;src:url(a/fonts/poppins-latin-400-normal.woff2)}
+@font-face{font-family:P;font-weight:600;src:url(a/fonts/poppins-latin-600-normal.woff2)}
+@font-face{font-family:P;font-weight:700;src:url(a/fonts/poppins-latin-700-normal.woff2)}
+@font-face{font-family:P;font-weight:800;src:url(a/fonts/poppins-latin-800-normal.woff2)}
+/* кириллица и казахские буквы — Montserrat (у Poppins их нет) */
+@font-face{font-family:M;font-weight:300;src:url(a/fonts/montserrat-cyrillic-300-normal.woff2);unicode-range:U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:M;font-weight:300;src:url(a/fonts/montserrat-cyrillic-ext-300-normal.woff2);unicode-range:U+0460-052F,U+1C80-1C88,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F}
+@font-face{font-family:M;font-weight:400;src:url(a/fonts/montserrat-cyrillic-400-normal.woff2);unicode-range:U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:M;font-weight:400;src:url(a/fonts/montserrat-cyrillic-ext-400-normal.woff2);unicode-range:U+0460-052F,U+1C80-1C88,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F}
+@font-face{font-family:M;font-weight:600;src:url(a/fonts/montserrat-cyrillic-600-normal.woff2);unicode-range:U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:M;font-weight:600;src:url(a/fonts/montserrat-cyrillic-ext-600-normal.woff2);unicode-range:U+0460-052F,U+1C80-1C88,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F}
+@font-face{font-family:M;font-weight:700;src:url(a/fonts/montserrat-cyrillic-700-normal.woff2);unicode-range:U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:M;font-weight:700;src:url(a/fonts/montserrat-cyrillic-ext-700-normal.woff2);unicode-range:U+0460-052F,U+1C80-1C88,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F}
+@font-face{font-family:M;font-weight:800;src:url(a/fonts/montserrat-cyrillic-800-normal.woff2);unicode-range:U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:M;font-weight:800;src:url(a/fonts/montserrat-cyrillic-ext-800-normal.woff2);unicode-range:U+0460-052F,U+1C80-1C88,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F}
+html,body{margin:0;background:#000;overflow:hidden}canvas{display:block}
+</style>
+<script src="media/sil.js"></script>
+</head><body><canvas id="cv" width="1080" height="1920"></canvas>
+<script>
+// =====================================================================
+// НАСТРОЙКИ — меняй только этот блок. Знак | делит строку: до него тонкий шрифт, после — жирный.
+const CFG = {
+  hello: 'Hello',               // большое слово в начале (печатается по буквам)
+  wave: '👋',                   // эмодзи рядом с ним ('' — без эмодзи)
+  im: "I'm",                    // слово на лбу силуэта
+  name: 'Hamza |Fareed',        // имя (тонкое | жирное)
+  your: '|Your',                // слово перед глазом (буква «o»/«о» станет чёрным шаром; если нет — шаром станет 2-я буква)
+  lead: 'Creative',             // постоянное слово перед ролями (тонкое)
+  roles: ['Director', 'Design', 'Editor'],   // роли, печатаются жирным после lead (2–4 шт.)
+  last: 'AI |Creator',          // последняя роль — печатается отдельно и улетает размытием
+  tags: ['Creative Director', 'AI Creator', 'Designer', 'Editor'],  // строка под именем на фото
+  outro: 'HAMZA |FAREED',       // финальная плашка разрядкой на чёрном (обычно имя капсом)
+};
+// =====================================================================
+
+const W = 1080, H = 1920, FPS = 30;
+window.DUR = 11.35;
+window.SFX = [];
+const sfx = (t, n, v = .6) => window.SFX.push([+t.toFixed(3), n, v]);
+const cv = document.getElementById('cv'), c = cv.getContext('2d');
+
+const LIGHT = '#efefef', INK = '#0b0b0b', RED = '#e3202c', PINK = '#f2a2a8', DRED = '#5c0a11';
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, k) => a + (b - a) * k;
+const kk = (t, a, b) => clamp((t - a) / (b - a));
+const eo = x => 1 - Math.pow(1 - x, 3), ei = x => x * x * x, eio = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const back = x => { const s = 1.7; return 1 + (s + 1) * Math.pow(x - 1, 3) + s * Math.pow(x - 1, 2); };
+const F = (w, s) => `${w} ${s}px P, M, sans-serif`;
+const img = src => new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; });
+let PHOTO = null, SILI = null;
+const SIL = window.SIL || { w: 600, h: 750, headCx: 300, faceCx: 540, faceCy: 600 };
+
+// ---------- печатная машинка: [секунда, 'целевая строка', скорость(букв/с) | 'set'] ----------
+function typer(ops, vol = .35) {
+  const keys = []; let cur = '';
+  for (const [t0, target, cps = 18] of ops) {
+    let t = t0;
+    if (cps === 'set') { cur = target; keys.push({ t, s: cur, kind: 'set' }); continue; }
+    while (!target.startsWith(cur)) {
+      cur = cur.slice(0, -1); if (cur.endsWith('|')) cur = cur.slice(0, -1);
+      keys.push({ t, s: cur, kind: 'del' }); t += 1 / (cps * 1.5);
+    }
+    while (cur.length < target.length) {
+      cur += target[cur.length]; if (target[cur.length - 1] === '|' && cur.length < target.length) cur += target[cur.length];
+      keys.push({ t, s: cur, kind: 'add' }); t += 1 / cps;
+    }
+  }
+  keys.forEach(k => k.kind !== 'set' && sfx(k.t, 'tick', k.kind === 'add' ? vol : vol * .6));
+  return keys;
+}
+function typed(keys, t) {
+  let last = null; for (const k of keys) { if (k.t <= t) last = k; else break; }
+  return { s: last ? last.s : '', last };
+}
+
+// ---------- текст «тонкий|жирный» ----------
+// возвращает размеры; opt: col, wL, wB, align, ls (разрядка px), hl (подсветить последнюю букву), caret, alpha
+function rich(s, x, y, size, o = {}) {
+  const [a, b] = s.includes('|') ? s.split('|') : [s, ''];
+  const wL = o.wL ?? 300, wB = o.wB ?? 700, ls = o.ls ?? 0;
+  c.save(); c.letterSpacing = ls + 'px'; c.textBaseline = 'alphabetic';
+  c.font = F(wL, size); const la = c.measureText(a).width;
+  c.font = F(wB, size); const lb = c.measureText(b).width;
+  const total = la + lb, x0 = o.align === 'left' ? x : o.align === 'right' ? x - total : x - total / 2;
+  const by = y + size * .35; // базовая линия так, чтобы y был серединой строки
+  if (o.hl && (a + b).length) {
+    const inB = b.length > 0, str = inB ? b : a, w = inB ? wB : wL;
+    c.font = F(w, size);
+    const pre = c.measureText(str.slice(0, -1)).width, chW = c.measureText(str.slice(-1)).width;
+    const hx = (inB ? x0 + la : x0) + pre;
+    c.fillStyle = o.hlCol || PINK; c.fillRect(hx - 2, y - size * .62, chW + 4, size * 1.24);
+  }
+  c.fillStyle = o.col || INK; c.globalAlpha = o.alpha ?? 1;
+  c.font = F(wL, size); c.fillText(a, x0, by);
+  c.font = F(wB, size); c.fillText(b, x0 + la, by);
+  c.restore();
+  return { x0, x1: x0 + total, la, lb, by };
+}
+function caret(x, y, size, t, lastT, col = RED) {
+  const on = (t - lastT < .45) || (Math.floor((t - lastT) / .4) % 2 === 0);
+  if (!on) return;
+  c.fillStyle = col; c.fillRect(x + 5, y - size * .58, Math.max(3, size * .045), size * 1.16);
+}
+function squiggle(x0, x1, y, k, col = RED) {
+  if (k <= 0) return;
+  c.save(); c.strokeStyle = col; c.lineWidth = 3; c.beginPath();
+  const end = lerp(x0, x1, k);
+  for (let x = x0; x <= end; x += 2) { const yy = y + Math.sin((x - x0) / 5.5 * Math.PI) * 4; x === x0 ? c.moveTo(x, yy) : c.lineTo(x, yy); }
+  c.stroke(); c.restore();
+}
+function dot(x, y, r, col = RED) { r = Math.max(0, r); if (!r) return; c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
+function guides(cx, cy, w, h, col, labCol) {
+  c.save(); c.strokeStyle = col; c.lineWidth = 1.5;
+  const L = cx - w / 2 - 30, R = cx + w / 2 + 30, T = cy - h / 2 - 10, B = cy + h / 2 + 10;
+  c.beginPath(); c.moveTo(L, 0); c.lineTo(L, H); c.moveTo(R, 0); c.lineTo(R, H);
+  c.moveTo(0, T); c.lineTo(W, T); c.moveTo(0, B); c.lineTo(W, B); c.stroke();
+  c.fillStyle = labCol; c.font = F(400, 13);
+  c.fillText(Math.round(h * 1.8) + 'px', L + 8, T - 10); c.fillText(Math.round(w * .9) + 'px', R + 8, B + 22); c.fillText('52px', L - 60, B + 22);
+  c.restore();
+}
+function sil(cx, top, width, alpha = 1) {
+  if (!SILI) return null;
+  const s = width / SIL.w, w = SIL.w * s, h = SIL.h * s, x = cx - SIL.headCx * s;
+  c.globalAlpha = alpha; c.drawImage(SILI, x, top, w, h); c.globalAlpha = 1;
+  return { x, top, w, h, s, headX: cx };
+}
+// глаз: миндаль, красная радужка с прожилками, вертикальный зрачок, блик
+function eye(cx, cy, ew, open, ir, ix = 0) {
+  const eh = ew * .44 * open;
+  c.save(); c.beginPath();
+  c.moveTo(cx - ew / 2, cy); c.quadraticCurveTo(cx, cy - eh, cx + ew / 2, cy); c.quadraticCurveTo(cx, cy + eh, cx - ew / 2, cy);
+  c.fillStyle = LIGHT; c.fill(); c.clip();
+  const x = cx + ix;
+  const g = c.createRadialGradient(x, cy, ir * .1, x, cy, ir);
+  g.addColorStop(0, '#ff4a4a'); g.addColorStop(.75, '#e0101c'); g.addColorStop(1, '#9a0010');
+  c.fillStyle = g; c.beginPath(); c.arc(x, cy, ir, 0, 7); c.fill();
+  c.strokeStyle = 'rgba(110,0,10,.28)'; c.lineWidth = Math.max(1, ir * .012);
+  for (let i = 0; i < 90; i++) { const a = i / 90 * Math.PI * 2; c.beginPath(); c.moveTo(x + Math.cos(a) * ir * .25, cy + Math.sin(a) * ir * .25); c.lineTo(x + Math.cos(a) * ir * .97, cy + Math.sin(a) * ir * .97); c.stroke(); }
+  c.fillStyle = '#050505'; c.beginPath(); c.ellipse(x, cy, ir * .12, ir * .78, 0, 0, 7); c.fill();
+  c.fillStyle = '#fff'; c.beginPath(); c.arc(x + ir * .48, cy - ir * .5, ir * .17, 0, 7); c.fill();
+  c.restore();
+}
+
+// ---------- таймлайн ----------
+const T = { hello: .55, im: 1.25, name: 1.68, your: 2.95, gap: 3.3, eye: 3.88, zoom: 4.72, roles: 5.2, last: 7.0, nm: 7.6, photo: 8.3, gray: 9.45, outro: 9.8 };
+const K_H = typer([[.15, 'H', 'set'], [T.hello + .05, CFG.hello, 12]]);
+sfx(.15, 'tick', .4);
+const nm = CFG.name;
+const K_NAME = typer([[T.name + .1, nm, 18], [2.62, nm.replace(/^[^|]*\|/, '|'), 'set'], [2.68, '', 22], [T.your, CFG.your, 16]]);
+sfx(2.62, 'swish', .35);
+// роли: делим отрезок поровну
+const roleOps = []; { const n = CFG.roles.length, span = (T.last - T.roles - .1) / n;
+  CFG.roles.forEach((r, i) => roleOps.push([T.roles + .05 + i * span, CFG.lead + ' |' + r, 20])); }
+const K_ROLE = typer(roleOps);
+const K_LAST = typer([[T.last, '', 'set'], [T.last + .03, CFG.last, 22]]);
+const roleDone = CFG.roles.map(r => { const s = CFG.lead + ' |' + r; const k = K_ROLE.find(k => k.s === s); return k ? k.t : 99; });
+sfx(T.last, 'swish', .35);
+// звуки сцен
+sfx(T.im, 'hit', .45); sfx(T.name - .02, 'whoosh_out', .35); sfx(3.32, 'pop', .5); sfx(3.6, 'whoosh', .45);
+sfx(4.45, 'swish', .3); sfx(T.zoom, 'whoosh', .5); sfx(7.48, 'whoosh_out', .4); sfx(7.78, 'pop', .5);
+sfx(8.0, 'whoosh', .45); sfx(T.gray, 'whoosh_out', .3); sfx(T.outro + .05, 'swish', .35);
+roleDone.forEach(t => t < 90 && sfx(t + .04, 'pop', .3)); if (CFG.wave) sfx(T.hello + .5, 'pop', .45);
+CFG.tags.forEach((_, i) => sfx(8.62 + i * .24, 'tick', .25));
+
+function render(t) {
+  c.setTransform(1, 0, 0, 1, 0, 0); c.filter = 'none'; c.globalAlpha = 1;
+
+  // 1) чёрный экран, сетка-разметка, буква в тёмно-красном выделении
+  if (t < T.hello) {
+    c.fillStyle = '#000'; c.fillRect(0, 0, W, H);
+    const z = lerp(.45, 1, eo(kk(t, 0, T.hello)));
+    c.translate(W / 2, H / 2); c.scale(z, z); c.translate(-W / 2, -H / 2);
+    guides(W / 2, H / 2, 150, 150, 'rgba(255,255,255,.10)', 'rgba(255,255,255,.25)');
+    const { s, last } = typed(K_H, t);
+    if (s) {
+      c.font = F(800, 150); const w = c.measureText(s).width;
+      c.fillStyle = DRED; c.fillRect(W / 2 - w / 2 - 6, H / 2 - 95, w + 12, 190);
+      rich('|' + s, W / 2, H / 2, 150, { col: '#fff', wB: 800 });
+      caret(W / 2 + w / 2, H / 2, 150, t, last.t);
+    }
+    return;
+  }
+  // 2) светлый фон, «Hello» печатается, последняя буква в розовой подсветке, машет рука
+  if (t < T.im) {
+    c.fillStyle = LIGHT; c.fillRect(0, 0, W, H);
+    const { s, last } = typed(K_H, t);
+    c.font = F(800, 150); const w = c.measureText(s).width;
+    guides(W / 2, H / 2, w, 150, 'rgba(0,0,0,.07)', 'rgba(0,0,0,.3)');
+    const r = rich('|' + s, W / 2, H / 2, 150, { wB: 800, hl: last.kind === 'add' && t - last.t < .22 });
+    caret(r.x1, H / 2, 150, t, last.t);
+    if (CFG.wave) {
+      const k = kk(t, T.hello + .5, T.hello + .75); if (k > 0) {
+        c.save(); c.translate(r.x1 + 30, H / 2 - 105); c.rotate(Math.sin((t - T.hello) * 22) * .25 * (1 - kk(t, T.hello + .55, T.im)));
+        c.scale(back(k), back(k)); c.font = '96px "Noto Color Emoji"'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.globalAlpha = .85; c.fillText(CFG.wave, 0, 0); c.restore();
+      }
+    }
+    return;
+  }
+  // 3) огромный силуэт, слово на лбу
+  if (t < T.name) {
+    c.fillStyle = LIGHT; c.fillRect(0, 0, W, H);
+    const p = 1.04 - .04 * eo(kk(t, T.im, T.im + .25));
+    c.translate(W / 2, H / 2); c.scale(p, p); c.translate(-W / 2, -H / 2);
+    const g = sil(W / 2, H * .07, W * 1.55);
+    const word = t < T.im + .28 ? CFG.im : t < T.im + .33 ? CFG.im.slice(0, -1) : '';
+    const r = rich('|' + word, W / 2, H * .33, 140, { col: '#fff', wB: 700 });
+    if (t > T.im + .25) caret(word ? r.x1 : W / 2 - 5, H * .33, 140, t, T.im + .3);
+    return;
+  }
+  // 4–5) отъезд: маленький силуэт снизу, над головой печатается имя → стирается → «Your» → буква-шар
+  if (t < T.eye) {
+    c.fillStyle = LIGHT; c.fillRect(0, 0, W, H);
+    const z = eio(kk(t, T.name, T.name + .28));
+    const sink = ei(kk(t, 3.45, 3.8));
+    const width = lerp(W * 1.55, W * .6, z) * (1 - sink * .25), top = lerp(H * .07, H * .615, z) + sink * H * .18;
+    sil(W / 2, top, width);
+    const { s, last } = typed(K_NAME, t);
+    const yT = H * .535, size = 52;
+    const isYour = t >= T.your && s.length;
+    const fade = 1 - kk(t, 3.45, 3.6);
+    if (!isYour || t < 3.3) {
+      const r = rich(s, W / 2, yT, size, { hl: last && last.kind === 'add' && t - last.t < .15 });
+      caret(s ? r.x1 : W / 2 - 4, yT, size, t, last ? last.t : 0);
+    } else {
+      // буква «o» превращается в чёрный шар, остальные гаснут
+      const plain = s.replace('|', ''); let oi = plain.search(/[oOоО]/); if (oi < 0) oi = Math.min(1, plain.length - 1);
+      const bold = s.indexOf('|') >= 0 && s.indexOf('|') <= oi;
+      const r = rich(s, W / 2, yT, size, { alpha: fade });
+      c.font = F(bold ? 700 : 300, size);
+      const pre = c.measureText(plain.slice(0, oi)).width, ow = c.measureText(plain[oi]).width;
+      const bx = r.x0 + pre + ow / 2;
+      const m = kk(t, 3.3, 3.4);
+      c.fillStyle = LIGHT; c.fillRect(bx - ow / 2 - 1, yT - size * .45, ow + 2, size * .9);
+      if (fade < 1) { c.globalAlpha = 1; c.fillStyle = LIGHT; }
+      // шар
+      const grow = ei(kk(t, 3.6, T.eye));
+      const R = lerp(ow * .45, Math.hypot(W, H), grow) * lerp(.6, 1, back(m));
+      dot(lerp(bx, W / 2, grow), lerp(yT, H / 2, grow), R, INK);
+    }
+    return;
+  }
+  // 6) глаз открывается на ударе, в радужке появляется слово, камера влетает в белок
+  if (t < T.roles) {
+    c.fillStyle = '#000'; c.fillRect(0, 0, W, H);
+    const open = eo(kk(t, T.eye, T.eye + .28));
+    const ir0 = W * .62 * .2 * lerp(.55, 1, back(kk(t, T.eye + .05, T.eye + .4)));
+    const zk = ei(kk(t, T.zoom, T.roles));
+    const z = 1 + zk * 32;
+    const fx = W / 2 - ir0 * 1.7; // точка, куда летим (белок слева от радужки)
+    c.save(); c.translate(fx, H / 2); c.scale(z, z); c.translate(-fx, -H / 2);
+    eye(W / 2, H / 2, W * .62, open, ir0, Math.sin(kk(t, T.eye + .3, T.zoom) * Math.PI) * -ir0 * .08);
+    c.restore();
+    const a = kk(t, 4.4, 4.6);
+    if (a > 0) {
+      c.filter = `blur(${(1 - a) * 8}px)`;
+      const col = zk > .12 ? INK : '#fff';
+      rich(CFG.lead, W / 2, H / 2, 58, { col, alpha: a });
+      c.filter = 'none';
+    }
+    return;
+  }
+  // 7) роли: «Creative» + жирная роль печатается, красная точка, красная волна-подчёркивание
+  if (t < T.nm) {
+    c.fillStyle = LIGHT; c.fillRect(0, 0, W, H);
+    const y = H / 2, size = 58;
+    if (t < T.last) {
+      const { s, last } = typed(K_ROLE, t);
+      const str = s || CFG.lead;
+      const r = rich(str, W / 2, y, size, { hl: last && last.kind === 'add' && t - last.t < .16 });
+      const done = roleDone.findIndex((d, i) => t >= d && (i === roleDone.length - 1 || t < (K_ROLE.find(k => k.t > d && k.kind === 'del') || { t: 99 }).t));
+      if (done >= 0) { const k = back(kk(t, roleDone[done], roleDone[done] + .12)); dot(r.x1 + 10, y - size * .42, 6 * k); }
+      else caret(r.x1, y, size, t, last ? last.t : T.roles);
+      squiggle(r.x0, r.x0 + r.la - 12, y + size * .5, kk(t, roleDone[0] + .15, roleDone[0] + .45));
+    } else {
+      const { s, last } = typed(K_LAST, t);
+      const out = kk(t, 7.45, T.nm);
+      c.filter = out > 0 ? `blur(${out * 14}px)` : 'none';
+      c.save(); c.translate(out * 60, 0);
+      const r = rich(s, W / 2, y, size, { hl: last && last.kind === 'add' && t - last.t < .16, alpha: 1 - out * .8 });
+      if (out === 0) caret(r.x1, y, size, t, last ? last.t : T.last);
+      c.restore(); c.filter = 'none';
+    }
+    return;
+  }
+  // 8–9) имя, над ним красная точка → шар с фото → фото на весь экран, имя и теги снизу
+  if (t < T.outro) {
+    const fcx = SIL.faceCx, fcy = SIL.faceCy;
+    c.fillStyle = LIGHT; c.fillRect(0, 0, W, H);
+    const y = H * .505, a = kk(t, T.nm, T.nm + .15);
+    c.filter = `blur(${(1 - a) * 6}px)`; rich(CFG.name, W / 2, y, 44, { alpha: a }); c.filter = 'none';
+    const d = back(kk(t, 7.75, 7.88)), g = eio(kk(t, 7.95, T.photo + .2));
+    const bx = lerp(W / 2, fcx, g), by = lerp(y - 46, fcy, g);
+    const R = lerp(9 * d, Math.hypot(W, H) * 1.05, ei(kk(t, 7.95, T.photo + .25)) * .985 + kk(t, 7.95, 8.15) * .015);
+    if (t >= 7.75) {
+      c.save(); c.beginPath(); c.arc(bx, by, Math.max(R, .1), 0, 7); c.clip();
+      if (t < 7.95) { c.fillStyle = RED; c.fillRect(0, 0, W, H); }
+      if (PHOTO && t >= 7.9) {
+        const z = lerp(1.12, 1, eo(kk(t, 7.95, T.outro)));
+        c.translate(fcx, fcy); c.scale(z, z); c.translate(-fcx, -fcy);
+        const gray = kk(t, T.gray, T.gray + .25);
+        c.filter = gray > 0 ? `grayscale(${gray}) brightness(${1 - gray * .35})` : 'none';
+        c.drawImage(PHOTO, 0, 0, W, H); c.filter = 'none';
+        c.setTransform(1, 0, 0, 1, 0, 0);
+        const gr = c.createLinearGradient(0, H * .52, 0, H * .74);
+        gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,1)');
+        c.fillStyle = gr; c.fillRect(0, H * .52, W, H * .48); c.fillStyle = '#000'; c.fillRect(0, H * .74, W, H);
+      }
+      c.restore();
+    }
+    if (t >= T.photo) {
+      const na = kk(t, T.photo + .05, T.photo + .25), ny = H * .672 + (1 - eo(na)) * 20;
+      rich(CFG.name, W / 2, ny, 56, { col: '#fff', alpha: na * (1 - kk(t, T.gray + .15, T.outro)) });
+      // теги появляются по одному
+      const shown = CFG.tags.filter((_, i) => t >= 8.62 + i * .24);
+      if (shown.length) {
+        c.save(); c.font = F(400, 21); c.letterSpacing = '0.5px';
+        const sep = '   ·   ', full = CFG.tags.join(sep), fw = c.measureText(full).width;
+        let x = W / 2 - fw / 2;
+        CFG.tags.forEach((tg, i) => {
+          const k = kk(t, 8.62 + i * .24, 8.8 + i * .24);
+          c.globalAlpha = k * .85 * (1 - kk(t, T.gray + .15, T.outro)); c.fillStyle = '#fff';
+          c.fillText(tg + (i < CFG.tags.length - 1 ? sep : ''), x, H * .705 + (1 - k) * 8);
+          x += c.measureText(tg + (i < CFG.tags.length - 1 ? sep : '')).width;
+        });
+        c.restore();
+      }
+    }
+    if (t > T.outro - .06) { c.fillStyle = '#000'; c.fillRect(0, 0, W, H); }
+    return;
+  }
+  // 10) финал: имя капсом с разрядкой на чёрном, буквы проявляются из размытия, красная точка
+  {
+    c.fillStyle = '#000'; c.fillRect(0, 0, W, H);
+    const s = CFG.outro, plain = s.replace('|', '');
+    const n = plain.length, end = kk(t, DUR - .3, DUR);
+    c.save(); c.letterSpacing = '13px';
+    const [a, b] = s.split('|'); const size = 30;
+    c.font = F(700, size); const la = c.measureText(a).width; c.font = F(300, size); const lb = c.measureText(b || '').width;
+    let x = W / 2 - (la + lb + 20) / 2; const y = H / 2 + size * .35;
+    [...plain].forEach((ch, i) => {
+      const k = kk(t, T.outro + .08 + i * .045, T.outro + .3 + i * .045);
+      const bold = i < a.length;
+      c.font = F(bold ? 700 : 300, size);
+      c.filter = `blur(${(1 - k) * 10}px)`; c.globalAlpha = k * (1 - end); c.fillStyle = '#fff';
+      c.fillText(ch, x, y); x += c.measureText(ch).width;
+    });
+    c.filter = 'none';
+    const dk = back(kk(t, T.outro + .2 + n * .045, T.outro + .35 + n * .045));
+    c.globalAlpha = 1 - end; dot(x + 2, y - 3, 4.5 * dk);
+    c.restore();
+  }
+}
+window.render = render;
+window.READY = Promise.all([
+  ...[300, 400, 700, 800].map(w => document.fonts.load(`${w} 50px P`)),
+  ...[300, 700, 800].map(w => document.fonts.load(`${w} 50px M`, 'ӘҚЖ')),
+  document.fonts.load('96px "Noto Color Emoji"', '👋'),
+  img('media/photo.jpg').then(i => PHOTO = i), img('media/sil.png').then(i => SILI = i),
+]).then(() => { render(0); return true; });
+</script></body></html>
